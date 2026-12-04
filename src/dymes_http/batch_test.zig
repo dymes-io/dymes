@@ -129,6 +129,23 @@ const Node = struct {
         return node.postRawTo("/api/v1/messages/batch", json);
     }
 
+    /// Posts a raw JSON body to `path` and returns the status, with the start of the reply in `reply`.
+    fn postRawReply(node: *Node, path: []const u8, json: []const u8, reply: []u8) !std.http.Status {
+        const url = try std.mem.concat(node.allocator, u8, &.{ node.client_uri, path });
+        defer node.allocator.free(url);
+        var http_client: std.http.Client = .{ .allocator = node.allocator };
+        defer http_client.deinit();
+        var sink = std.Io.Writer.fixed(reply);
+        const result = try http_client.fetch(.{
+            .method = .POST,
+            .location = .{ .url = url },
+            .payload = json,
+            .headers = .{ .content_type = .{ .override = "application/json" } },
+            .response_writer = &sink,
+        });
+        return result.status;
+    }
+
     /// Posts a raw JSON body to `path` and returns the status.
     fn postRawTo(node: *Node, path: []const u8, json: []const u8) !std.http.Status {
         const url = try std.mem.concat(node.allocator, u8, &.{ node.client_uri, path });
@@ -410,4 +427,64 @@ test "batch: a body that isn't base64 is the client's error" {
         "{\"messages\":[{\"channel\":5,\"routing\":1,\"encoded_msg_body\":\"not base64!\"}]}",
     ));
     try testing.expectEqual(@as(u64, 0), node.engine_metrics.engine_appends_ok.get());
+}
+
+test "append: a binary body is stored as sent, whichever base64 alphabet carries it" {
+    const allocator = testing.allocator;
+    const prev_level = logging.default_logging_filter_level;
+    defer logging.default_logging_filter_level = prev_level;
+    const buffer = try allocator.alloc(u8, 2048);
+    defer allocator.free(buffer);
+    var stderr_writer = try quietLogging(buffer);
+    try logging.init(allocator, &stderr_writer);
+    defer logging.deinit();
+
+    const node = try Node.start(allocator);
+    defer node.stop();
+
+    // Not UTF-8; their standard encodings hold '+' or '/'. A client sending standard base64 had them refused with
+    // a 500 (volta's C client, 4 Dec 2026).
+    var counting: [48]u8 = undefined;
+    for (&counting, 1..) |*b, i| b.* = @intCast(i);
+    counting[47] = 0x80;
+    var record: [48]u8 = [_]u8{0} ** 48;
+    @memcpy(record[0..6], &[_]u8{ 0xbe, 0xbc, 0x16, 0xfe, 0xed, 0x18 });
+    record[47] = 0xff;
+    const bodies = [_][]const u8{ &counting, &record };
+    const channel: u128 = 77;
+
+    var ids: [2 * bodies.len]Ulid = undefined;
+    var n: usize = 0;
+    inline for (.{ std.base64.standard, std.base64.url_safe_no_pad }) |codec| {
+        for (bodies) |body| {
+            var enc_buf: [128]u8 = undefined;
+            const encoded = codec.Encoder.encode(&enc_buf, body);
+            const json = try std.fmt.allocPrint(allocator, "{{\"encoded_correlation_id\":null,\"channel\":{d},\"routing\":1,\"kv_entries\":[],\"encoded_msg_body\":\"{s}\"}}", .{ channel, encoded });
+            defer allocator.free(json);
+            var reply: [64]u8 = undefined;
+            try testing.expectEqual(std.http.Status.created, try node.postRawReply("/api/v1/messages", json, &reply));
+            ids[n] = try common.ulid.decode(reply[0..26]);
+            n += 1;
+        }
+    }
+
+    // By id, and through a channel cursor: the same bytes
+    for (ids, 0..) |id, i| {
+        const message = try node.client.queryMessage(id) orelse return error.TestUnexpectedResult;
+        try testing.expectEqualSlices(u8, bodies[i % bodies.len], message.msg_body);
+    }
+    const from = (Ulid{ .time = 0, .rand = 0 }).encode();
+    const to = (Ulid{ .time = std.math.maxInt(u48), .rand = std.math.maxInt(u80) }).encode();
+    const cursor = try node.client.openCursor(.{ .query_dto = .{ .query_channel = .{ .channel_id = channel, .range_start = &from, .range_end = &to } }, .filters = &.{} }, .{ .batch_size = 8 }) orelse return error.TestUnexpectedResult;
+    defer cursor.close();
+    var read: usize = 0;
+    while (try cursor.next()) |message| : (read += 1) {
+        try testing.expect(message.id().equals(ids[read]));
+        try testing.expectEqualSlices(u8, bodies[read % bodies.len], message.msg_body);
+    }
+    try testing.expectEqual(ids.len, read);
+
+    // Not base64 at all: the client's error, on the single endpoint as on the batch one
+    try testing.expectEqual(std.http.Status.bad_request, try node.postRawTo("/api/v1/messages", "{\"encoded_correlation_id\":null,\"channel\":77,\"routing\":1,\"kv_entries\":[],\"encoded_msg_body\":\"not base64!\"}"));
+    try testing.expectEqual(@as(u64, ids.len), node.engine_metrics.engine_appends_ok.get());
 }

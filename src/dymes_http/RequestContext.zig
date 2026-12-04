@@ -87,7 +87,11 @@ pub fn handleCreateMsg(self: *Self, request: *httpz.Request, response: *httpz.Re
     };
 
     if (json_body) |_creation_req| {
-        const msg_body = common.base64.decode(request.arena, _creation_req.encoded_msg_body) catch return error.InvalidArgument;
+        // Malformed base64 is the client's error (400), and is logged: it answered 500 with nothing in the log.
+        const msg_body = common.base64.decode(request.arena, _creation_req.encoded_msg_body) catch {
+            self.respondWithError("Decoding message body (not base64)", UsageError.IllegalArgument, response);
+            return;
+        };
         defer request.arena.free(msg_body);
 
         var transient_kv_headers = std.StringArrayHashMap([]const u8).init(request.arena);
@@ -174,7 +178,7 @@ pub fn handleCreateMsgBatch(self: *Self, request: *httpz.Request, response: *htt
         const msg_body = common.base64.decode(arena, _entry.encoded_msg_body) catch |e| {
             // Malformed base64 is the client's error (400), not the node's.
             self.logger.err()
-                .msg("Rejected batch: message body is not base64 (url-safe, padded)")
+                .msg("Rejected batch: message body is not base64")
                 .err(e)
                 .int("entry", i)
                 .log();
@@ -305,7 +309,11 @@ pub fn handleImportMsgs(self: *Self, request: *httpz.Request, response: *httpz.R
     };
 
     if (json_body) |_creation_req| {
-        const msg_body = common.base64.decode(request.arena, _creation_req.encoded_msg_body) catch return error.InvalidArgument;
+        // Malformed base64 is the client's error (400), and is logged: it answered 500 with nothing in the log.
+        const msg_body = common.base64.decode(request.arena, _creation_req.encoded_msg_body) catch {
+            self.respondWithError("Decoding message body (not base64)", UsageError.IllegalArgument, response);
+            return;
+        };
         defer request.arena.free(msg_body);
 
         var transient_kv_headers = std.StringArrayHashMap([]const u8).init(request.arena);
