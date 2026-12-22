@@ -199,6 +199,10 @@ without closing its cursor does not leave it open. A client that comes back to a
 is invalid (400), and opens another. Set `engine.http.cursor_idle_timeout_s` to change the limit; `0` keeps cursors
 until they are closed.
 
+A node that is stopping refuses every request with `503`, the next page of an open cursor included. A page it gives up
+after the `200` was sent, for a stop or a failed read, ends with the connection closed and no last chunk: the read
+failed, and what arrived is not the end of the results.
+
 Allows retrieveal of a range of messages from Dymes.
 
 ```mermaid

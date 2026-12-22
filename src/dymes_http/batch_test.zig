@@ -33,7 +33,7 @@ const ingest = @import("ingest.zig");
 const HttpMetrics = @import("metrics.zig").HttpMetrics;
 
 /// A node on a free port with its store in a temporary folder, and a client of it.
-const Node = struct {
+pub const Node = struct {
     allocator: Allocator,
     tmp_dir: std.testing.TmpDir,
     data_path: []const u8,
@@ -48,7 +48,7 @@ const Node = struct {
     client_uri: []const u8,
     client: *Client,
 
-    fn start(allocator: Allocator) !*Node {
+    pub fn start(allocator: Allocator) !*Node {
         const node = try allocator.create(Node);
         errdefer allocator.destroy(node);
         node.allocator = allocator;
@@ -96,7 +96,7 @@ const Node = struct {
         return node;
     }
 
-    fn stop(node: *Node) void {
+    pub fn stop(node: *Node) void {
         const allocator = node.allocator;
         node.client.deinit();
         allocator.destroy(node.client);
@@ -165,7 +165,7 @@ const Node = struct {
     }
 };
 
-fn quietLogging(buffer: []u8) !std.fs.File.Writer {
+pub fn quietLogging(buffer: []u8) !std.fs.File.Writer {
     logging.default_logging_filter_level = logging.LogLevel.none;
     return std.fs.File.stderr().writer(buffer);
 }

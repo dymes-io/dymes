@@ -443,6 +443,10 @@ pub fn handleTraverseCursor(self: *Self, request: *httpz.Request, response: *htt
         };
         response.status = @intFromEnum(std.http.Status.ok);
 
+        // Given up after its 200 was sent (a stop, a failed read): no status can say so any more
+        var page_complete = false;
+        defer if (!page_complete and response.chunked) breakOffReply(response);
+
         var num_results: u64 = 0;
         var skipped: u64 = 0;
         while (num_results < max_results) {
@@ -498,6 +502,7 @@ pub fn handleTraverseCursor(self: *Self, request: *httpz.Request, response: *htt
                 break;
             }
         }
+        page_complete = true;
     } else {
         self.respondWithError("Invalid cursor identifier", UsageError.IllegalArgument, response);
         return;
@@ -535,6 +540,13 @@ fn parseQueryRequest(self: *Self, request: *httpz.Request) QueryParseError!Query
             .log();
         return UsageError.MissingArgument;
     }
+}
+
+/// Closes the connection without the last chunk, so the client sees a reply cut short: httpz would otherwise end it
+/// like a complete one, and a short page can mean the end of the results.
+fn breakOffReply(response: *httpz.Response) void {
+    response.written = true;
+    response.conn.handover = .close;
 }
 
 /// Whether the client has closed its end of the connection. It has sent its one request and waits for the answer, so
