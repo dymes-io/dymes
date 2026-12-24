@@ -166,6 +166,9 @@ pub fn dispatch(self: *Self, action: httpz.Action(*RequestContext), req: *httpz.
             .str("query", req.url.query)
             .str("method", @tagName(req.method))
             .log();
+        // Without a status httpz sends 200 with an empty body, which a client reading a cursor takes for the end
+        res.setStatus(.service_unavailable);
+        res.body = "Stopping";
         return;
     }
 
