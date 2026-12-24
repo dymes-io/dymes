@@ -24,5 +24,6 @@ test "dymes_http dependencies" {
 
 test {
     _ = @import("dymes_http/batch_test.zig");
+    _ = @import("dymes_http/lookup_test.zig");
     _ = @import("dymes_http/stopping_test.zig");
 }

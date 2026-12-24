@@ -13,7 +13,6 @@ const debug = std.debug;
 const assert = debug.assert;
 
 const common = @import("dymes_common");
-const msg_store_limits = @import("limits.zig");
 
 const Config = common.config.Config;
 
@@ -37,32 +36,36 @@ const component_name: []const u8 = "msg_store.SingleResultBuilder";
 const Self = @This();
 
 allocator: std.mem.Allocator,
-result_buffer: []u8,
-single_result: SingleResult,
+single_result: ?*SingleResult,
 
 pub fn init(allocator: std.mem.Allocator) AllocationError!Self {
     return .{
         .allocator = allocator,
-        .single_result = SingleResult.init(),
-        .result_buffer = allocator.alloc(u8, msg_store_limits.max_message_size) catch return AllocationError.OutOfMemory,
+        .single_result = null,
     };
 }
 
 pub fn deinit(self: *Self) void {
-    defer self.allocator.free(self.result_buffer);
+    self.reset();
 }
 
-pub inline fn withMessage(self: *Self, msg: *const Message) AllocationError!void {
-    @memcpy(self.result_buffer[0..msg.frame.len], msg.frame[0..msg.frame.len]);
-    self.single_result.withMessage(Message.overlay(self.result_buffer));
+/// Copies the given message into the result being built.
+pub fn withMessage(self: *Self, msg: *const Message) AllocationError!void {
+    self.reset();
+    self.single_result = try SingleResult.init(self.allocator, msg);
 }
 
-pub inline fn reset(self: *Self) void {
-    self.single_result.withMessage(null);
+pub fn reset(self: *Self) void {
+    if (self.single_result) |single_result| single_result.deinit();
+    self.single_result = null;
 }
 
-pub inline fn build(self: *Self) AllocationError!?*SingleResult {
-    return &self.single_result;
+/// Returns the result, passing on ownership, or null if there was no message.
+///
+/// Caller must call `deinit()` on the returned result to release resources.
+pub fn build(self: *Self) AllocationError!?*SingleResult {
+    defer self.single_result = null;
+    return self.single_result;
 }
 
 const SingleResultBuilder = @This();
