@@ -59,17 +59,21 @@ zig fetch --save https://github.com/carlmontanari/zig-yaml/tarball/feat/zig-0.15
 
 ## [http.zig](https://github.com/dymes-io/http.zig) fork (`dymes/shared-queue`)
 
-A fork of [karlseguin/http.zig](https://github.com/karlseguin/http.zig) at `18e0f2d` with two changes:
+A fork of [karlseguin/http.zig](https://github.com/karlseguin/http.zig) at `18e0f2d` with three changes:
 
 - Its thread pool has one queue for all its threads. Upstream gives each thread its own queue, and a request queued
   on a thread that is running a long request waits for it to end.
 - Upstream's `d3139e5`: a worker joins its pool threads before it frees the connections they use (#4).
+- Four of upstream's later fixes to how the event loop frees connections (dymes-io/http.zig#1). Without them an event could
+  arrive for a freed connection, which crashed a node on 24 December 2026.
 
 An HTTP/1.1 server for Zig.
 
 ```shell
-zig fetch --save=httpz "git+https://github.com/dymes-io/http.zig?ref=dymes/shared-queue#12b933f891225ce4d31507482f2742dd1c00467c"
+zig fetch --save=httpz "git+https://github.com/dymes-io/http.zig?ref=dymes/shared-queue#950249d8352d53339b1833aebc055012e8621994"
 ```
+
+Always give the commit: without one, `zig fetch` takes the default branch, whatever `ref` says.
 
 ## [zimq](https://github.com/uyha/zimq)
 

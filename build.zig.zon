@@ -25,8 +25,8 @@
             .hash = "zig_yaml-0.2.0-C1161pmrAgDnipDTh_4v4RQD27XN5GNaVlzzvlXf1jfW",
         },
         .httpz = .{
-            .url = "git+https://github.com/dymes-io/http.zig?ref=dymes/shared-queue#12b933f891225ce4d31507482f2742dd1c00467c",
-            .hash = "httpz-0.0.0-PNVzrHW5BgBmXIMe3EcYJjPqvRrognkL0wFL-P_1miTS",
+            .url = "git+https://github.com/dymes-io/http.zig?ref=dymes/shared-queue#950249d8352d53339b1833aebc055012e8621994",
+            .hash = "httpz-0.0.0-PNVzrHy-BgBHfGR6vb0_N4kbpWjCDvlVK0tYCNVObaZU",
         },
         .zimq = .{
             .url = "https://github.com/uyha/zimq/archive/969d916e980472a5e7bd01d92fbea1af62256559.tar.gz",
