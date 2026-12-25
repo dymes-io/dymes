@@ -173,6 +173,7 @@ pub fn execute(self: *Self, request: QueryRequest) QueryExecutionError!*QueryCur
             const result = try self.single_result_bld.build();
             results_build_time_ns = execution_timer.lap();
             if (result) |result_| {
+                errdefer result_.deinit();
                 break :cursor_single try QueryCursor.open(self.allocator, .{ .single_result = result_ });
             } else {
                 break :cursor_single try QueryCursor.open(self.allocator, .{ .empty_result = &empty_result });

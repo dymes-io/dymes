@@ -35,18 +35,27 @@ const component_name: []const u8 = "msg_store.SingleResult";
 
 const Self = @This();
 
-result: ?Message,
+allocator: std.mem.Allocator,
+/// This result's own copy, so that no other query can change it
+result: Message,
 
-/// Initializes the single result.
-pub inline fn init() Self {
-    return .{ .result = null };
+/// Creates a result with a copy of the given message.
+///
+/// Caller must call `deinit()` to release resources.
+pub fn init(allocator: std.mem.Allocator, message: *const Message) AllocationError!*Self {
+    const new_self = allocator.create(Self) catch return AllocationError.OutOfMemory;
+    errdefer allocator.destroy(new_self);
+    new_self.* = .{
+        .allocator = allocator,
+        .result = try message.dupe(allocator),
+    };
+    return new_self;
 }
 
-pub inline fn withMessage(self: *Self, message: ?Message) void {
-    self.result = message;
+pub fn deinit(self: *Self) void {
+    self.allocator.free(self.result.frame);
+    self.allocator.destroy(self);
 }
-
-pub inline fn deinit(_: *Self) void {}
 
 pub inline fn iterator(self: *Self) Iterator {
     return Iterator.open(self);
@@ -70,7 +79,7 @@ pub const Iterator = struct {
     pub inline fn next(self: *Iterator) ?Message {
         if (self.rewound) {
             self.rewound = false;
-            return if (self.query_results.result) |_msg| _msg else null;
+            return self.query_results.result;
         }
         return null;
     }
@@ -101,8 +110,7 @@ test "SingleResult" {
     var test_msg = try Message.init(allocator, 0, try ulid_gen.next(), 702, 101, msg_body, .{});
     defer test_msg.deinit(allocator);
 
-    var query_results = SingleResult.init();
-    query_results.withMessage(test_msg);
+    const query_results = try SingleResult.init(allocator, &test_msg);
     defer query_results.deinit();
     var it = query_results.iterator();
     defer it.close();

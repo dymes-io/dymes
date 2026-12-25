@@ -365,7 +365,7 @@ test "ImmutableStore" {
         var results = try srb.build();
         if (results) |*results_| {
             defer results_.*.deinit();
-            const actual = results_.*.result.?;
+            const actual = results_.*.result;
             try testing.expectEqual(message_ids[idx], actual.frame_header.id);
         } else {
             @panic("Stored message not found");
