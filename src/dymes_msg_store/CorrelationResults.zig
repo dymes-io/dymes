@@ -70,8 +70,8 @@ pub fn init(
 
     const new_self = allocator.create(CorrelationResults) catch return AllocationError.OutOfMemory;
     errdefer allocator.destroy(new_self);
-    const filters_copy = allocator.dupe(Filter, filters) catch return AllocationError.OutOfMemory;
-    errdefer allocator.free(filters_copy);
+    const filters_copy = try dymes_msg.dupeFilters(allocator, filters);
+    errdefer dymes_msg.freeFilters(allocator, filters_copy);
     new_self.* = .{
         .allocator = allocator,
         .frame_allocator = frame_allocator,
@@ -88,7 +88,7 @@ pub fn init(
 
 pub fn deinit(self: *const Self) void {
     defer self.allocator.destroy(self);
-    defer self.allocator.free(self.filters);
+    defer dymes_msg.freeFilters(self.allocator, self.filters);
     defer self.allocator.destroy(self.frame_alloc_impl);
 }
 

@@ -65,8 +65,8 @@ pub fn init(
 ) AllocationError!*Self {
     const new_self = gpa.create(ChannelResults) catch return AllocationError.OutOfMemory;
     errdefer gpa.destroy(new_self);
-    const filters_copy = gpa.dupe(Filter, filters) catch return AllocationError.OutOfMemory;
-    errdefer gpa.free(filters_copy);
+    const filters_copy = try dymes_msg.dupeFilters(gpa, filters);
+    errdefer dymes_msg.freeFilters(gpa, filters_copy);
 
     new_self.* = .{
         .gpa = gpa,
@@ -84,7 +84,7 @@ pub fn init(
 
 pub fn deinit(self: *Self) void {
     defer self.gpa.destroy(self);
-    defer self.gpa.free(self.filters);
+    defer dymes_msg.freeFilters(self.gpa, self.filters);
 }
 
 /// Opens a range results iterator

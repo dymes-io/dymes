@@ -24,6 +24,8 @@ pub const KvHeader = headers.KvHeader;
 const filters = @import("dymes_msg/filters.zig");
 pub const Filter = filters.Filter;
 pub const FilterDto = filters.FilterDto;
+pub const dupeFilters = filters.dupeFilters;
+pub const freeFilters = filters.freeFilters;
 pub const KvFilter = filters.KvFilter;
 pub const KvPair = filters.KvPair;
 

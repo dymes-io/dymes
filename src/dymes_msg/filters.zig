@@ -137,6 +137,83 @@ pub const Filter = union(FilterTag) {
 
 pub const FilterDto = Filter;
 
+/// Copies filters together with the keys and values they hold: a cursor outlives the request its filters were
+/// parsed from, and that request's memory is used again by the next request on the same connection.
+///
+/// Caller must release the copy with `freeFilters`.
+pub fn dupeFilters(allocator: std.mem.Allocator, source: []const Filter) AllocationError![]Filter {
+    const copy = allocator.alloc(Filter, source.len) catch return AllocationError.OutOfMemory;
+    var copied: usize = 0;
+    errdefer {
+        for (copy[0..copied]) |filter| freeStrings(allocator, filter);
+        allocator.free(copy);
+    }
+    for (source) |filter| {
+        copy[copied] = switch (filter) {
+            .channel_filter, .routing_filter => filter,
+            .kv_filter => |kv_filter| .{ .kv_filter = switch (kv_filter) {
+                .has => |key| .{ .has = allocator.dupe(u8, key) catch return AllocationError.OutOfMemory },
+                .eql => |pair| .{ .eql = try dupePair(allocator, pair) },
+                .neq => |pair| .{ .neq = try dupePair(allocator, pair) },
+            } },
+        };
+        copied += 1;
+    }
+    return copy;
+}
+
+/// Releases filters copied by `dupeFilters`.
+pub fn freeFilters(allocator: std.mem.Allocator, copy: []Filter) void {
+    for (copy) |filter| freeStrings(allocator, filter);
+    allocator.free(copy);
+}
+
+fn dupePair(allocator: std.mem.Allocator, pair: KvPair) AllocationError!KvPair {
+    const key = allocator.dupe(u8, pair.key) catch return AllocationError.OutOfMemory;
+    errdefer allocator.free(key);
+    const value = allocator.dupe(u8, pair.value) catch return AllocationError.OutOfMemory;
+    return .{ .key = key, .value = value };
+}
+
+fn freeStrings(allocator: std.mem.Allocator, filter: Filter) void {
+    switch (filter) {
+        .channel_filter, .routing_filter => {},
+        .kv_filter => |kv_filter| switch (kv_filter) {
+            .has => |key| allocator.free(key),
+            .eql, .neq => |pair| {
+                allocator.free(pair.key);
+                allocator.free(pair.value);
+            },
+        },
+    }
+}
+
+fn copyAndFree(allocator: std.mem.Allocator, source: []const Filter) !void {
+    freeFilters(allocator, try dupeFilters(allocator, source));
+}
+
+test "a copy of filters keeps its strings when the source's memory is reused" {
+    var key = "colour".*;
+    var value = "green".*;
+    const source = [_]Filter{
+        Filter.channelFilter(5),
+        .{ .kv_filter = .{ .has = &key } },
+        .{ .kv_filter = .{ .eql = .{ .key = &key, .value = &value } } },
+        .{ .kv_filter = .{ .neq = .{ .key = &key, .value = &value } } },
+    };
+    const copy = try dupeFilters(testing.allocator, &source);
+    defer freeFilters(testing.allocator, copy);
+    @memset(&key, 'x');
+    @memset(&value, 'x');
+    try testing.expectEqualStrings("colour", copy[1].kv_filter.has);
+    try testing.expectEqualStrings("colour", copy[2].kv_filter.eql.key);
+    try testing.expectEqualStrings("green", copy[2].kv_filter.eql.value);
+    try testing.expectEqualStrings("green", copy[3].kv_filter.neq.value);
+
+    // Nothing is leaked when memory runs out part-way
+    try testing.checkAllAllocationFailures(testing.allocator, copyAndFree, .{&source});
+}
+
 test "filters" {
     std.debug.print("test.filters\n", .{});
     std.testing.refAllDeclsRecursive(@This());
