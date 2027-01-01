@@ -62,8 +62,8 @@ pub fn init(
 ) AllocationError!*Self {
     const new_self = allocator.create(RangeResults) catch return AllocationError.OutOfMemory;
     errdefer allocator.destroy(new_self);
-    const filters_copy = allocator.dupe(Filter, filters) catch return AllocationError.OutOfMemory;
-    errdefer allocator.free(filters_copy);
+    const filters_copy = try dymes_msg.dupeFilters(allocator, filters);
+    errdefer dymes_msg.freeFilters(allocator, filters_copy);
     new_self.* = .{
         .allocator = allocator,
         .filters = filters_copy,
@@ -78,7 +78,7 @@ pub fn init(
 
 pub fn deinit(self: *Self) void {
     defer self.allocator.destroy(self);
-    defer self.allocator.free(self.filters);
+    defer dymes_msg.freeFilters(self.allocator, self.filters);
 }
 
 /// Opens a range results iterator
